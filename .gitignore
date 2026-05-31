@@ -1,1 +1,25 @@
 build/
+build-*/
+out/
+
+# CMake/MSVC generated output
+CMakeFiles/
+CMakeCache.txt
+CTestTestfile.cmake
+Testing/
+*.vcxproj
+*.vcxproj.filters
+*.sln
+*.tlog
+*.obj
+*.ilk
+*.pdb
+*.exe
+*.dll
+*.recipe
+
+# Local editor/OS scratch
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

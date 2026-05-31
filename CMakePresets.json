@@ -25,7 +25,9 @@
         "value": "x64"
       },
       "cacheVariables": {
-        "ENABLE_PLAYTEST_SDL": "ON"
+        "ENABLE_PLAYTEST_SDL": "ON",
+        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_APPLOCAL_DEPS": "OFF"
       }
     }
   ],

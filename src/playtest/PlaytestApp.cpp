@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "audio/SdlAudioBackend.hpp"
 #include "playtest/PlaytestSimulation.hpp"
 #include "playtest/PlaytestInput.hpp"
 #include "playtest/SdlDebugRenderer.hpp"
@@ -174,14 +175,24 @@ int PlaytestApp::Run() {
         maxFrames = SDL_atoi(cap);
     }
     int frame = 0;
+    bool started = (maxFrames > 0);  // Headless smoke auto-starts; interactive shows the title first.
 
     PlaytestState state{};
     state.clock.SetTimeOfDayHours(8.0);
 
     int prevShotsHit = 0;
+    int prevShotsFired = 0;
+    int prevKills = 0;
+    int prevWave = 0;
+    int prevPlaced = 0;
+    bool prevOwned = false;
+    int prevPhase = 0;
     float prevHealth = state.player.maxHealth;
     float hitMarker = 0.0F;
     float damageFlash = 0.0F;
+
+    SdlAudioBackend audio;
+    audio.Init();  // non-fatal; Play() no-ops if no audio device is available.
 
     bool running = true;
     while (running) {
@@ -210,18 +221,44 @@ int PlaytestApp::Run() {
 
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
         PlaytestInput input = BuildPlaytestInput(keys, mouseDx, mouseDy);
-        PlaytestSimulation::Step(state, input, kFixedDt);
 
-        // Combat feedback derived from per-frame state deltas, decaying over time.
-        if (state.weapon.shotsHit > prevShotsHit) hitMarker = 1.0F;
-        if (state.player.health < prevHealth - 0.01F) damageFlash = 1.0F;
-        prevShotsHit = state.weapon.shotsHit;
-        prevHealth = state.player.health;
-        hitMarker = std::max(0.0F, hitMarker - kFixedDt * 4.0F);
-        damageFlash = std::max(0.0F, damageFlash - kFixedDt * 1.6F);
+        if (!started && (input.fire || input.jump)) {
+            started = true;
+        }
+
+        if (started) {
+            PlaytestSimulation::Step(state, input, kFixedDt);
+
+            // Combat/session feedback + audio cues derived from per-frame state deltas.
+            const bool owned = state.worldRules.parcelOwnership == OwnershipState::PlayerOwned;
+            const int phase = state.session.phase == SessionPhase::Won ? 1
+                              : (state.session.phase == SessionPhase::Lost ? 2 : 0);
+            if (state.weapon.shotsHit > prevShotsHit) hitMarker = 1.0F;
+            if (state.player.health < prevHealth - 0.01F) damageFlash = 1.0F;
+            if (state.weapon.shotsFired > prevShotsFired) audio.Play(SoundId::Fire);
+            if (state.weapon.shotsHit > prevShotsHit) audio.Play(SoundId::Hit);
+            if (state.session.enemiesKilled > prevKills) audio.Play(SoundId::Kill);
+            if (state.player.health < prevHealth - 0.01F) audio.Play(SoundId::Hurt);
+            if (state.session.wave != prevWave && state.session.wave > 0) audio.Play(SoundId::WaveStart);
+            if (state.worldRules.placedStructures > prevPlaced) audio.Play(SoundId::Build);
+            if (owned && !prevOwned) audio.Play(SoundId::Claim);
+            if (phase == 1 && prevPhase != 1) audio.Play(SoundId::Win);
+            if (phase == 2 && prevPhase != 2) audio.Play(SoundId::Lose);
+            prevShotsHit = state.weapon.shotsHit;
+            prevShotsFired = state.weapon.shotsFired;
+            prevKills = state.session.enemiesKilled;
+            prevHealth = state.player.health;
+            prevWave = state.session.wave;
+            prevPlaced = state.worldRules.placedStructures;
+            prevOwned = owned;
+            prevPhase = phase;
+            hitMarker = std::max(0.0F, hitMarker - kFixedDt * 4.0F);
+            damageFlash = std::max(0.0F, damageFlash - kFixedDt * 1.6F);
+        }
 
         if (glRenderer) {
             SceneRenderPacket packet = BuildRenderPacket(state);
+            packet.titleScreen = !started;
             packet.hitMarker = hitMarker;
             packet.damageFlash = damageFlash;
             glRenderer->RenderFrame(packet);
@@ -240,6 +277,7 @@ int PlaytestApp::Run() {
         }
     }
 
+    audio.Shutdown();
     if (glRenderer) {
         std::cout << "[Playtest] opengl frames rendered=" << glRenderer->FramesRendered() << "\n";
         glRenderer->Shutdown();

@@ -66,6 +66,7 @@ struct SceneRenderPacket {
     float buildWindowFraction = 0.0F;  // 0..1 of the between-wave build window remaining.
     float hitMarker = 0.0F;            // >0 briefly after a shot lands.
     float damageFlash = 0.0F;          // >0 briefly after the player takes damage.
+    bool titleScreen = false;          // true while the pre-run title screen is shown.
 };
 
 class DebugDraw {

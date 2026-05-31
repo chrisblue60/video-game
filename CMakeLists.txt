@@ -61,6 +61,7 @@ add_library(engine_core STATIC ${ENGINE_CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src)
 
 set(ENGINE_RENDERING_SOURCES
+    src/rendering/BitmapFont.cpp
     src/rendering/GltfMeshLoader.cpp
     src/rendering/NullRenderBackend.cpp)
 if(SDL_LINKED)
@@ -132,6 +133,7 @@ add_engine_test(asset_catalog_tests engine_content tests/AssetCatalogTests.cpp)
 add_engine_test(asset_manifest_tests engine_content tests/AssetManifestTests.cpp)
 add_engine_test(gltf_mesh_loader_tests engine_rendering tests/GltfMeshLoaderTests.cpp)
 add_engine_test(render_backend_tests engine_rendering tests/RenderBackendTests.cpp)
+add_engine_test(bitmap_font_tests engine_rendering tests/BitmapFontTests.cpp)
 
 option(ENABLE_PLAYTEST_SDL "Build SDL playtest executable" ON)
 if(ENABLE_PLAYTEST_SDL)
@@ -143,7 +145,8 @@ if(ENABLE_PLAYTEST_SDL)
       src/playtest/main_playtest.cpp
       src/playtest/PlaytestApp.cpp
       src/playtest/PlaytestInput.cpp
-      src/playtest/SdlDebugRenderer.cpp)
+      src/playtest/SdlDebugRenderer.cpp
+      src/audio/SdlAudioBackend.cpp)
   target_link_libraries(engine_playtest PRIVATE vertical_slice engine_rendering)
   if(SDL_VERSION_DEFINITION)
     target_compile_definitions(engine_playtest PRIVATE ${SDL_VERSION_DEFINITION})

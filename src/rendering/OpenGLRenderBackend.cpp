@@ -21,6 +21,7 @@
 #endif
 
 #if ENGINE_RENDERER_HAS_SDL
+#include "rendering/BitmapFont.hpp"
 #include "rendering/GltfMeshLoader.hpp"
 
 #if defined(_WIN32)
@@ -482,39 +483,38 @@ void AppendReticle(std::vector<Vertex>& vertices, float flash) {
     }
 }
 
-void AppendDigit(std::vector<Vertex>& v, float x, float y, float w, float h, int digit, Vec3 color) {
-    if (digit < 0 || digit > 9) return;
-    static constexpr bool seg[10][7] = {
-        {1, 1, 1, 1, 1, 1, 0}, {0, 1, 1, 0, 0, 0, 0}, {1, 1, 0, 1, 1, 0, 1}, {1, 1, 1, 1, 0, 0, 1},
-        {0, 1, 1, 0, 0, 1, 1}, {1, 0, 1, 1, 0, 1, 1}, {1, 0, 1, 1, 1, 1, 1}, {1, 1, 1, 0, 0, 0, 0},
-        {1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 0, 1, 1},
-    };
-    const bool* s = seg[digit];
-    const float t = std::max(0.004F, w * 0.22F);  // segment thickness
-    const float top = y;
-    const float mid = y - h * 0.5F;
-    const float bot = y - h;
-    if (s[0]) AppendRect(v, x, top - t, x + w, top, color);                  // top
-    if (s[1]) AppendRect(v, x + w - t, mid, x + w, top, color);              // upper-right
-    if (s[2]) AppendRect(v, x + w - t, bot, x + w, mid, color);              // lower-right
-    if (s[3]) AppendRect(v, x, bot, x + w, bot + t, color);                  // bottom
-    if (s[4]) AppendRect(v, x, bot, x + t, mid, color);                      // lower-left
-    if (s[5]) AppendRect(v, x, mid, x + t, top, color);                      // upper-left
-    if (s[6]) AppendRect(v, x, mid - t * 0.5F, x + w, mid + t * 0.5F, color);  // middle
+// Draw `text` with the 5x7 bitmap font. (x, y) is the top-left in NDC; cw/ch are
+// the NDC size of one font pixel (cw is usually aspect-corrected so glyphs read square).
+void AppendText(std::vector<Vertex>& v, float x, float y, float cw, float ch, const char* text, Vec3 color) {
+    std::vector<BitmapFont::Pixel> pixels;
+    BitmapFont::Layout(pixels, text);
+    for (const BitmapFont::Pixel& p : pixels) {
+        const float x0 = x + static_cast<float>(p.col) * cw;
+        const float top = y - static_cast<float>(p.row) * ch;
+        AppendRect(v, x0, top - ch, x0 + cw, top, color);
+    }
 }
 
-void AppendNumber(std::vector<Vertex>& v, float x, float y, float w, float h, int value, Vec3 color) {
-    if (value < 0) value = 0;
-    const std::string text = std::to_string(value);
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        AppendDigit(v, x + static_cast<float>(i) * (w * 1.5F), y, w, h, text[i] - '0', color);
-    }
+void AppendTextCentered(std::vector<Vertex>& v, float centerX, float y, float cw, float ch, const char* text, Vec3 color) {
+    const float width = static_cast<float>(BitmapFont::StringWidth(text)) * cw;
+    AppendText(v, centerX - width * 0.5F, y, cw, ch, text, color);
 }
 
 void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
     const float ax = packet.aspectRatio > 0.01F ? (1.0F / packet.aspectRatio) : 0.56F;  // square-ish x scale
+    const float fp = 0.013F;       // base font-pixel height in NDC
+    const float cw = fp * ax;      // aspect-corrected font-pixel width
+    const float ch = fp;
 
-    // Health bar (top-left): dark backing + colored fill scaled by fraction.
+    // Title screen (pre-run): dim band + title + prompt, nothing else.
+    if (packet.titleScreen) {
+        AppendRect(v, -1.0F, -0.34F, 1.0F, 0.34F, Vec3{0.05F, 0.06F, 0.09F});
+        AppendTextCentered(v, 0.0F, 0.20F, cw * 2.4F, ch * 2.4F, "HOLD THE BLOCK", Vec3{0.95F, 0.86F, 0.40F});
+        AppendTextCentered(v, 0.0F, -0.06F, cw, ch, "PRESS FIRE TO START", Vec3{0.85F, 0.90F, 0.92F});
+        return;
+    }
+
+    // Health bar (top-left) with HP label.
     const float hx0 = -0.96F;
     const float hx1 = -0.52F;
     const float hy0 = 0.86F;
@@ -525,8 +525,10 @@ void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
     const Vec3 fill = frac > 0.5F ? Vec3{0.26F, 0.82F, 0.34F}
                                   : (frac > 0.25F ? Vec3{0.92F, 0.78F, 0.22F} : Vec3{0.92F, 0.26F, 0.22F});
     if (frac > 0.0F) AppendRect(v, hx0, hy0, hx0 + (hx1 - hx0) * frac, hy1, fill);
+    AppendText(v, hx1 + 0.02F, hy1 - 0.005F, cw, ch, "HP", Vec3{0.85F, 0.88F, 0.9F});
 
-    // Wave pips below the health bar: bright up to the current wave, dim beyond.
+    // Wave label + pips.
+    AppendText(v, hx0, 0.845F, cw, ch, "WAVE", Vec3{0.85F, 0.88F, 0.9F});
     const float pipY = 0.79F;
     const float pipH = 0.05F;
     const float pipW = 0.022F;
@@ -537,16 +539,17 @@ void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
         AppendRect(v, px, pipY, px + pipW, pipY + pipH, done ? Vec3{0.96F, 0.72F, 0.22F} : Vec3{0.22F, 0.23F, 0.27F});
     }
 
-    // Readouts: kills (top-right) and build credits (left, under the pips).
-    const float dh = 0.07F;
-    const float dw = 0.034F * ax;
-    AppendNumber(v, 0.74F, 0.93F, dw, dh, packet.score, Vec3{0.90F, 0.95F, 0.92F});
-    AppendNumber(v, hx0, 0.72F, dw, dh, packet.buildCredits, Vec3{0.96F, 0.82F, 0.32F});
+    // Readouts (top-right): kills and build credits.
+    const std::string kills = "KILLS " + std::to_string(packet.score);
+    const std::string creds = "CREDITS " + std::to_string(packet.buildCredits);
+    AppendText(v, 0.52F, 0.93F, cw, ch, kills.c_str(), Vec3{0.90F, 0.95F, 0.92F});
+    AppendText(v, 0.52F, 0.85F, cw, ch, creds.c_str(), Vec3{0.96F, 0.82F, 0.32F});
 
     // Build-window countdown (top-center) during the breather between waves.
     if (packet.buildWindowFraction > 0.0F) {
-        AppendRect(v, -0.16F, 0.90F, 0.16F, 0.915F, Vec3{0.18F, 0.18F, 0.22F});
-        AppendRect(v, -0.16F, 0.90F, -0.16F + 0.32F * packet.buildWindowFraction, 0.915F, Vec3{0.32F, 0.72F, 0.96F});
+        AppendRect(v, -0.16F, 0.905F, 0.16F, 0.92F, Vec3{0.18F, 0.18F, 0.22F});
+        AppendRect(v, -0.16F, 0.905F, -0.16F + 0.32F * packet.buildWindowFraction, 0.92F, Vec3{0.32F, 0.72F, 0.96F});
+        AppendTextCentered(v, 0.0F, 0.89F, cw, ch, "BUILD", Vec3{0.6F, 0.85F, 0.98F});
     }
 
     // Hit marker: brief ticks around the reticle when a shot lands.
@@ -581,11 +584,15 @@ void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
         AppendRect(v, 1.0F - t * 0.6F, -1.0F, 1.0F, 1.0F, red);
     }
 
-    // End-of-run banner: opaque center strip (green = won, red = lost).
-    if (packet.sessionPhase == 1) {
-        AppendRect(v, -1.0F, -0.08F, 1.0F, 0.08F, Vec3{0.15F, 0.58F, 0.30F});
-    } else if (packet.sessionPhase == 2) {
-        AppendRect(v, -1.0F, -0.08F, 1.0F, 0.08F, Vec3{0.58F, 0.15F, 0.15F});
+    // End-of-run banner with result text and score.
+    if (packet.sessionPhase == 1 || packet.sessionPhase == 2) {
+        const bool won = packet.sessionPhase == 1;
+        AppendRect(v, -1.0F, -0.16F, 1.0F, 0.16F, won ? Vec3{0.12F, 0.40F, 0.22F} : Vec3{0.40F, 0.12F, 0.12F});
+        AppendTextCentered(v, 0.0F, 0.11F, cw * 2.2F, ch * 2.2F, won ? "BLOCK HELD" : "OVERRUN",
+                           won ? Vec3{0.72F, 0.98F, 0.80F} : Vec3{0.98F, 0.72F, 0.72F});
+        const std::string score = "WAVE " + std::to_string(packet.wave) + "   KILLS " + std::to_string(packet.score);
+        AppendTextCentered(v, 0.0F, -0.02F, cw, ch, score.c_str(), Vec3{0.92F, 0.94F, 0.92F});
+        AppendTextCentered(v, 0.0F, -0.10F, cw, ch, "PRESS T TO RESTART", Vec3{0.85F, 0.88F, 0.90F});
     }
 }
 

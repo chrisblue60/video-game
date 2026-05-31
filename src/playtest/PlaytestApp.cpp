@@ -191,8 +191,16 @@ int PlaytestApp::Run() {
     float hitMarker = 0.0F;
     float damageFlash = 0.0F;
 
+    // Minimal settings via environment (kept simple; no settings UI yet).
+    float sensitivity = 1.0F;
+    if (const char* s = SDL_getenv("PLAYTEST_SENSITIVITY")) {
+        const float parsed = static_cast<float>(SDL_atof(s));
+        if (parsed > 0.0F) sensitivity = parsed;
+    }
+    const bool muted = SDL_getenv("PLAYTEST_MUTE") != nullptr;
+
     SdlAudioBackend audio;
-    audio.Init();  // non-fatal; Play() no-ops if no audio device is available.
+    if (!muted) audio.Init();  // non-fatal; Play() no-ops if uninitialized or no device.
 
     bool running = true;
     while (running) {
@@ -220,7 +228,7 @@ int PlaytestApp::Run() {
         }
 
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
-        PlaytestInput input = BuildPlaytestInput(keys, mouseDx, mouseDy);
+        PlaytestInput input = BuildPlaytestInput(keys, mouseDx * sensitivity, mouseDy * sensitivity);
 
         if (!started && (input.fire || input.jump)) {
             started = true;

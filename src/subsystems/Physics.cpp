@@ -1,4 +1,5 @@
 #include "subsystems/Physics.hpp"
+#include "core/PhysicsRules.hpp"
 
 #include <iostream>
 
@@ -6,10 +7,10 @@ const char* Physics::Name() const { return "Physics"; }
 
 bool Physics::Init(const SubsystemContext& context) {
     verboseLogging_ = context.config.verboseLogging;
-    std::cout << "[Physics] Init (solver pipeline stub ready)\n";
+    std::cout << "[Physics] Init (solver + permanence ready)\n";
 
-    player_ = world_.CreateEntity();
-    world_.SetTransform(player_, Transform{{0.0F, 10.0F, 0.0F}, {}, {1.0F, 1.0F, 1.0F}});
+    const Transform spawn{{0.0F, 10.0F, 0.0F}, {}, {1.0F, 1.0F, 1.0F}};
+    player_ = world_.CreatePersistentEntity("player", "Prototype Player", spawn);
     world_.SetVelocity(player_, Velocity{{1.5F, 0.0F, 0.0F}});
     world_.SetGravity(player_, Gravity{-9.81F});
     world_.SetCollider(player_, Collider{0.9F, 0.35F});
@@ -25,28 +26,29 @@ void Physics::Tick(const FrameContext& frame) {
             continue;
         }
 
-        Velocity nextVel = *vel;
-        if (const auto gravity = world_.GetGravity(entity); gravity.has_value()) {
-            nextVel.linear.y += gravity->accelerationY * dt;
-            world_.SetVelocity(entity, nextVel);
+        PhysicsBody body{};
+        body.massKg = 80.0F;
+        body.position = tr->position;
+        body.velocity = vel->linear;
+        if (const auto collider = world_.GetCollider(entity); collider.has_value()) {
+            body.groundOffsetY = collider->halfHeight;
         }
+
+        PhysicsStepSettings settings{};
+        if (const auto gravity = world_.GetGravity(entity); gravity.has_value()) {
+            settings.constantAcceleration = Vec3{0.0F, gravity->accelerationY, 0.0F};
+        }
+        settings.linearDamping = 0.02F;
+
+        const PhysicsSurface surface{0.0F, 0.0F, 0.08F};
+        const PhysicsStepResult step = PhysicsRules::StepBody(body, PhysicsForces{}, surface, settings, dt);
+
+        Velocity nextVel = *vel;
+        nextVel.linear = step.body.velocity;
+        world_.SetVelocity(entity, nextVel);
 
         Transform next = *tr;
-        next.position.x += nextVel.linear.x * dt;
-        next.position.y += nextVel.linear.y * dt;
-        next.position.z += nextVel.linear.z * dt;
-
-        float groundContactY = 0.0F;
-        if (const auto collider = world_.GetCollider(entity); collider.has_value()) {
-            groundContactY = collider->halfHeight;
-        }
-
-        if (next.position.y < groundContactY) {
-            next.position.y = groundContactY;
-            nextVel.linear.y = 0.0F;
-            world_.SetVelocity(entity, nextVel);
-        }
-
+        next.position = step.body.position;
         world_.SetTransform(entity, next);
     }
 

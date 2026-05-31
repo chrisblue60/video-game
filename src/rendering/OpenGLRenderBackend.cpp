@@ -543,6 +543,44 @@ void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
     AppendNumber(v, 0.74F, 0.93F, dw, dh, packet.score, Vec3{0.90F, 0.95F, 0.92F});
     AppendNumber(v, hx0, 0.72F, dw, dh, packet.buildCredits, Vec3{0.96F, 0.82F, 0.32F});
 
+    // Build-window countdown (top-center) during the breather between waves.
+    if (packet.buildWindowFraction > 0.0F) {
+        AppendRect(v, -0.16F, 0.90F, 0.16F, 0.915F, Vec3{0.18F, 0.18F, 0.22F});
+        AppendRect(v, -0.16F, 0.90F, -0.16F + 0.32F * packet.buildWindowFraction, 0.915F, Vec3{0.32F, 0.72F, 0.96F});
+    }
+
+    // Hit marker: brief ticks around the reticle when a shot lands.
+    if (packet.hitMarker > 0.0F) {
+        const float m = std::clamp(packet.hitMarker, 0.0F, 1.0F);
+        const Vec3 hc{1.0F, 0.95F, 0.55F};
+        const float g = 0.028F;
+        const float len = 0.022F * (0.5F + m);
+        const float th = 0.006F;
+        AppendRect(v, -(g + len) * ax, g, -g * ax, g + th, hc);
+        AppendRect(v, g * ax, g, (g + len) * ax, g + th, hc);
+        AppendRect(v, -(g + len) * ax, -g - th, -g * ax, -g, hc);
+        AppendRect(v, g * ax, -g - th, (g + len) * ax, -g, hc);
+    }
+
+    // Low-health danger border (steady) below a quarter health.
+    if (frac > 0.0F && frac < 0.25F) {
+        const float t = 0.018F;
+        const Vec3 dark{0.5F, 0.08F, 0.08F};
+        AppendRect(v, -1.0F, 1.0F - t, 1.0F, 1.0F, dark);
+        AppendRect(v, -1.0F, -1.0F, 1.0F, -1.0F + t, dark);
+    }
+
+    // Damage flash: red edge bars that thicken with recent damage.
+    if (packet.damageFlash > 0.0F) {
+        const float d = std::clamp(packet.damageFlash, 0.0F, 1.0F);
+        const float t = 0.07F * d;
+        const Vec3 red{0.78F, 0.12F, 0.12F};
+        AppendRect(v, -1.0F, 1.0F - t, 1.0F, 1.0F, red);
+        AppendRect(v, -1.0F, -1.0F, 1.0F, -1.0F + t, red);
+        AppendRect(v, -1.0F, -1.0F, -1.0F + t * 0.6F, 1.0F, red);
+        AppendRect(v, 1.0F - t * 0.6F, -1.0F, 1.0F, 1.0F, red);
+    }
+
     // End-of-run banner: opaque center strip (green = won, red = lost).
     if (packet.sessionPhase == 1) {
         AppendRect(v, -1.0F, -0.08F, 1.0F, 0.08F, Vec3{0.15F, 0.58F, 0.30F});
@@ -690,7 +728,7 @@ void OpenGLRenderBackend::RenderFrame(const SceneRenderPacket& packet) {
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
 
     std::vector<Vertex> overlay;
-    overlay.reserve(256);
+    overlay.reserve(1024);
     AppendReticle(overlay, std::clamp(packet.weaponFlash, 0.0F, 1.0F));
     AppendHud(overlay, packet);
     const Mat4 identity = Identity();

@@ -34,6 +34,7 @@ SceneRenderPacket BuildRenderPacket(const PlaytestState& state) {
     packet.buildCredits = state.worldRules.buildCredits;
     packet.score = state.session.enemiesKilled;
     packet.buildWindow = state.session.buildWindowSeconds > 0.0F;
+    packet.buildWindowFraction = std::clamp(state.session.buildWindowSeconds / 7.0F, 0.0F, 1.0F);  // 7.0F = kBuildWindowSeconds
     packet.sessionPhase = state.session.phase == SessionPhase::Won
                               ? 1
                               : (state.session.phase == SessionPhase::Lost ? 2 : 0);
@@ -177,6 +178,11 @@ int PlaytestApp::Run() {
     PlaytestState state{};
     state.clock.SetTimeOfDayHours(8.0);
 
+    int prevShotsHit = 0;
+    float prevHealth = state.player.maxHealth;
+    float hitMarker = 0.0F;
+    float damageFlash = 0.0F;
+
     bool running = true;
     while (running) {
         float mouseDx = 0.0f;
@@ -206,8 +212,19 @@ int PlaytestApp::Run() {
         PlaytestInput input = BuildPlaytestInput(keys, mouseDx, mouseDy);
         PlaytestSimulation::Step(state, input, kFixedDt);
 
+        // Combat feedback derived from per-frame state deltas, decaying over time.
+        if (state.weapon.shotsHit > prevShotsHit) hitMarker = 1.0F;
+        if (state.player.health < prevHealth - 0.01F) damageFlash = 1.0F;
+        prevShotsHit = state.weapon.shotsHit;
+        prevHealth = state.player.health;
+        hitMarker = std::max(0.0F, hitMarker - kFixedDt * 4.0F);
+        damageFlash = std::max(0.0F, damageFlash - kFixedDt * 1.6F);
+
         if (glRenderer) {
-            glRenderer->RenderFrame(BuildRenderPacket(state));
+            SceneRenderPacket packet = BuildRenderPacket(state);
+            packet.hitMarker = hitMarker;
+            packet.damageFlash = damageFlash;
+            glRenderer->RenderFrame(packet);
         } else {
             RenderSceneSdl(renderer, state);
         }

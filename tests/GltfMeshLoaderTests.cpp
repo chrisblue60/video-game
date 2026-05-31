@@ -12,7 +12,7 @@ int Fail(const char* message) {
 
 int main() {
     LoadedGltfMesh mesh{};
-    if (!GltfMeshLoader::LoadGlb("assets/characters/animated_character.glb", mesh)) return Fail("load animated enemy glb");
+    if (!GltfMeshLoader::LoadGlb("assets/characters/enemy_basic.glb", mesh)) return Fail("load enemy_basic glb");
     if (mesh.vertices.size() < 100) return Fail("enemy mesh vertices loaded");
     if (mesh.indices.size() < 300) return Fail("enemy mesh indices loaded");
     if (mesh.baseColorG <= mesh.baseColorR) return Fail("enemy material base color loaded");

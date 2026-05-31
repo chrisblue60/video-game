@@ -443,16 +443,34 @@ void AppendSceneItem(std::vector<Vertex>& vertices, const SceneRenderItem& item,
 }
 
 void AppendGround(std::vector<Vertex>& vertices, bool captureMode) {
+    // Checkered plaza tiles across the arena footprint give a readable ground plane
+    // and a sense of scale. Render-space Z is the negated world Z.
     const float y = 0.0F;
-    const float r = captureMode ? 0.20F : 0.13F;
-    const float g = captureMode ? 0.25F : 0.18F;
-    const float b = captureMode ? 0.24F : 0.17F;
-    vertices.push_back(Vertex{-28.0F, y, 8.0F, r, g, b});
-    vertices.push_back(Vertex{28.0F, y, 8.0F, r, g, b});
-    vertices.push_back(Vertex{28.0F, y, -80.0F, r * 1.2F, g * 1.2F, b * 1.2F});
-    vertices.push_back(Vertex{-28.0F, y, 8.0F, r, g, b});
-    vertices.push_back(Vertex{28.0F, y, -80.0F, r * 1.2F, g * 1.2F, b * 1.2F});
-    vertices.push_back(Vertex{-28.0F, y, -80.0F, r * 1.2F, g * 1.2F, b * 1.2F});
+    const float minX = -42.0F;
+    const float maxX = 42.0F;
+    const float minZ = -22.0F;  // world Z
+    const float maxZ = 54.0F;
+    const int tiles = 14;
+    const float stepX = (maxX - minX) / static_cast<float>(tiles);
+    const float stepZ = (maxZ - minZ) / static_cast<float>(tiles);
+    for (int ix = 0; ix < tiles; ++ix) {
+        for (int iz = 0; iz < tiles; ++iz) {
+            const float x0 = minX + static_cast<float>(ix) * stepX;
+            const float x1 = x0 + stepX;
+            const float rz0 = -(minZ + static_cast<float>(iz) * stepZ);
+            const float rz1 = -(minZ + static_cast<float>(iz + 1) * stepZ);
+            const float base = (((ix + iz) & 1) == 0 ? 0.16F : 0.12F) + (captureMode ? 0.06F : 0.0F);
+            const float r = base;
+            const float g = base * 1.12F;
+            const float b = base * 1.08F;
+            vertices.push_back(Vertex{x0, y, rz0, r, g, b});
+            vertices.push_back(Vertex{x1, y, rz0, r, g, b});
+            vertices.push_back(Vertex{x1, y, rz1, r, g, b});
+            vertices.push_back(Vertex{x0, y, rz0, r, g, b});
+            vertices.push_back(Vertex{x1, y, rz1, r, g, b});
+            vertices.push_back(Vertex{x0, y, rz1, r, g, b});
+        }
+    }
 }
 
 void AppendRect(std::vector<Vertex>& vertices, float x0, float y0, float x1, float y1, Vec3 color) {

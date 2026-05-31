@@ -68,6 +68,14 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+## Package a shareable build (Windows)
+```powershell
+pwsh -File scripts/package.ps1
+```
+Produces `dist/HoldTheBlock.zip` — a Release `engine_playtest.exe` with the SDL runtime, assets, and the player guide. See [docs/how_to_play.md](docs/how_to_play.md) and the [one-page pitch](docs/pitch.md).
+
+Runtime settings (environment variables): `PLAYTEST_SENSITIVITY` (mouse multiplier), `PLAYTEST_MUTE` (disable audio), `PLAYTEST_MAX_FRAMES` (auto-exit, used for smoke runs).
+
 ## Source layout
 - `src/core`: engine lifecycle, fixed timestep, ECS-style stores, object permanence, physics rules, world clock, and reusable subsystem plumbing.
 - `src/subsystems`: prototype runtime subsystems built on the core engine.
@@ -76,6 +84,7 @@ ctest --test-dir build --output-on-failure
 - `src/content`: slice content seeding and asset reference validation.
 - `src/rendering`: renderer-facing contracts and backend smoke-test implementation.
 - `src/platform`: input/platform abstraction types that keep SDL details out of gameplay.
+- `src/audio`: audio backend seam (`IAudioBackend`) and a procedural SDL SFX implementation.
 - `src/playtest`: SDL harness, pseudo-3D visual rules, combat/build rules, and the current vertical-slice simulation.
 
 ## Rule Libraries (World Stack)

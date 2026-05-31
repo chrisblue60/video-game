@@ -12,6 +12,7 @@ Initial scaffold for a custom open-world FPS engine targeting Xbox and PC.
 - SDL playtest app supporting SDL3-first detection with SDL2 fallback
 - Pseudo-3D debug renderer with projected targets, parallax ground grid, pitch-shift horizon, and hit flash feedback
 - Vertical-slice gameplay loop foundation: enemies award build credits, parcels can become player-owned, and claimed parcels spawn visible player structures
+- "Hold the Block" core loop: escalating enemy waves that advance and attack, player health with win (survive all waves) and lose (you fall) states, a between-wave build window, and parcel ownership that regenerates health
 - Dining-room physics test table with grabbable glass, wood, metal, water, and energy-field props for pickup/drop/throw behavior
 - Early production interfaces for gameplay entities, render packets/backends, platform input, and static glTF-style asset references
 - Recoil kick/recovery integrated into aiming and simulation
@@ -32,7 +33,7 @@ ctest --preset windows-vs2022-debug
 - Left mouse / `LCTRL` / `RCTRL`: fire
 - `1` / `2` / `3`: select sidearm / rifle / marksman weapon power
 - `R`: reload
-- `T`: reset round targets/timer
+- `T`: restart the run (use after a win/loss, or to reset anytime)
 - `E`: interact with terminals/parcels or pick up/drop nearby tabletop physics props
 - Right mouse / `F`: throw held prop
 - `B`: place/claim parcel structure
@@ -53,8 +54,10 @@ When you run `engine_playtest`, verify the following visually:
    - On hit: target flashes yellow briefly, then disappears, `Hits` increases, `Alive` decreases.
 5. **Recoil behavior**
    - Firing should kick aim upward (`Recoil` value increases) and recover smoothly over time.
-6. **Round progression**
-   - Clear all targets and verify round timer resets and `Best` is tracked.
+6. **Wave progression and stakes**
+   - Clear a wave and confirm a short build window precedes a larger next wave.
+   - Let enemies reach you and confirm health drops; dying ends the run (lose), surviving all waves wins.
+   - Claim the parcel and confirm holding it regenerates health.
 7. **Reload/ammo flow**
    - Fire until magazine drops, press `R`, confirm ammo transfers from reserve.
 

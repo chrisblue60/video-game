@@ -279,6 +279,24 @@ void DrawHudOverlay(SDL_Renderer* renderer, const PlaytestState& state) {
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
     SDL_RenderDrawRect(renderer, &panel);
 
+    // Health bar (player stakes) + current wave readout.
+    const float hpFrac = state.player.maxHealth > 0.0F
+                             ? std::clamp(state.player.health / state.player.maxHealth, 0.0F, 1.0F)
+                             : 0.0F;
+    SDL_SetRenderDrawColor(renderer, 60, 16, 18, 255);
+    SDL_Rect hpBg{230, 28, 190, 16};
+    SDL_RenderFillRect(renderer, &hpBg);
+    if (hpFrac > 0.5F) {
+        SDL_SetRenderDrawColor(renderer, 60, 210, 90, 255);
+    } else if (hpFrac > 0.25F) {
+        SDL_SetRenderDrawColor(renderer, 235, 200, 60, 255);
+    } else {
+        SDL_SetRenderDrawColor(renderer, 235, 70, 60, 255);
+    }
+    SDL_Rect hpFill{230, 28, static_cast<int>(190.0F * hpFrac), 16};
+    SDL_RenderFillRect(renderer, &hpFill);
+    DrawNumber(renderer, 350, 60, 2, state.session.wave);
+
     // Row 1: Hits / Alive
     DrawNumber(renderer, 30, 30, 2, state.combat.targetsHit);
     DrawNumber(renderer, 130, 30, 2, AliveTargets(state));
@@ -318,6 +336,17 @@ void DrawHudOverlay(SDL_Renderer* renderer, const PlaytestState& state) {
     // last interaction indicator bar (non-text fallback)
     SDL_Rect msg{30, 150, std::min(360, static_cast<int>(std::strlen(state.worldRules.lastInteraction) * 3)), 6};
     SDL_RenderFillRect(renderer, &msg);
+
+    // End-of-run banner: green = won, red = lost.
+    if (state.session.phase != SessionPhase::Playing) {
+        if (state.session.phase == SessionPhase::Won) {
+            SDL_SetRenderDrawColor(renderer, 38, 150, 78, 235);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 150, 40, 40, 235);
+        }
+        SDL_Rect banner{0, kHeight / 2 - 40, kWidth, 80};
+        SDL_RenderFillRect(renderer, &banner);
+    }
 }
 }  // namespace
 

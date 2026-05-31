@@ -141,7 +141,9 @@ if(ENABLE_PLAYTEST_SDL)
 
   add_executable(engine_playtest
       src/playtest/main_playtest.cpp
-      src/playtest/PlaytestApp.cpp)
+      src/playtest/PlaytestApp.cpp
+      src/playtest/PlaytestInput.cpp
+      src/playtest/SdlDebugRenderer.cpp)
   target_link_libraries(engine_playtest PRIVATE vertical_slice engine_rendering)
   if(SDL_VERSION_DEFINITION)
     target_compile_definitions(engine_playtest PRIVATE ${SDL_VERSION_DEFINITION})

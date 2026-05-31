@@ -482,6 +482,75 @@ void AppendReticle(std::vector<Vertex>& vertices, float flash) {
     }
 }
 
+void AppendDigit(std::vector<Vertex>& v, float x, float y, float w, float h, int digit, Vec3 color) {
+    if (digit < 0 || digit > 9) return;
+    static constexpr bool seg[10][7] = {
+        {1, 1, 1, 1, 1, 1, 0}, {0, 1, 1, 0, 0, 0, 0}, {1, 1, 0, 1, 1, 0, 1}, {1, 1, 1, 1, 0, 0, 1},
+        {0, 1, 1, 0, 0, 1, 1}, {1, 0, 1, 1, 0, 1, 1}, {1, 0, 1, 1, 1, 1, 1}, {1, 1, 1, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 0, 1, 1},
+    };
+    const bool* s = seg[digit];
+    const float t = std::max(0.004F, w * 0.22F);  // segment thickness
+    const float top = y;
+    const float mid = y - h * 0.5F;
+    const float bot = y - h;
+    if (s[0]) AppendRect(v, x, top - t, x + w, top, color);                  // top
+    if (s[1]) AppendRect(v, x + w - t, mid, x + w, top, color);              // upper-right
+    if (s[2]) AppendRect(v, x + w - t, bot, x + w, mid, color);              // lower-right
+    if (s[3]) AppendRect(v, x, bot, x + w, bot + t, color);                  // bottom
+    if (s[4]) AppendRect(v, x, bot, x + t, mid, color);                      // lower-left
+    if (s[5]) AppendRect(v, x, mid, x + t, top, color);                      // upper-left
+    if (s[6]) AppendRect(v, x, mid - t * 0.5F, x + w, mid + t * 0.5F, color);  // middle
+}
+
+void AppendNumber(std::vector<Vertex>& v, float x, float y, float w, float h, int value, Vec3 color) {
+    if (value < 0) value = 0;
+    const std::string text = std::to_string(value);
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        AppendDigit(v, x + static_cast<float>(i) * (w * 1.5F), y, w, h, text[i] - '0', color);
+    }
+}
+
+void AppendHud(std::vector<Vertex>& v, const SceneRenderPacket& packet) {
+    const float ax = packet.aspectRatio > 0.01F ? (1.0F / packet.aspectRatio) : 0.56F;  // square-ish x scale
+
+    // Health bar (top-left): dark backing + colored fill scaled by fraction.
+    const float hx0 = -0.96F;
+    const float hx1 = -0.52F;
+    const float hy0 = 0.86F;
+    const float hy1 = 0.93F;
+    AppendRect(v, hx0, hy0, hx1, hy1, Vec3{0.16F, 0.05F, 0.06F});
+    const float frac =
+        packet.playerMaxHealth > 0.0F ? std::clamp(packet.playerHealth / packet.playerMaxHealth, 0.0F, 1.0F) : 0.0F;
+    const Vec3 fill = frac > 0.5F ? Vec3{0.26F, 0.82F, 0.34F}
+                                  : (frac > 0.25F ? Vec3{0.92F, 0.78F, 0.22F} : Vec3{0.92F, 0.26F, 0.22F});
+    if (frac > 0.0F) AppendRect(v, hx0, hy0, hx0 + (hx1 - hx0) * frac, hy1, fill);
+
+    // Wave pips below the health bar: bright up to the current wave, dim beyond.
+    const float pipY = 0.79F;
+    const float pipH = 0.05F;
+    const float pipW = 0.022F;
+    const float pipGap = 0.012F;
+    for (int i = 0; i < packet.totalWaves; ++i) {
+        const float px = hx0 + static_cast<float>(i) * (pipW + pipGap);
+        const bool done = i < packet.wave;
+        AppendRect(v, px, pipY, px + pipW, pipY + pipH, done ? Vec3{0.96F, 0.72F, 0.22F} : Vec3{0.22F, 0.23F, 0.27F});
+    }
+
+    // Readouts: kills (top-right) and build credits (left, under the pips).
+    const float dh = 0.07F;
+    const float dw = 0.034F * ax;
+    AppendNumber(v, 0.74F, 0.93F, dw, dh, packet.score, Vec3{0.90F, 0.95F, 0.92F});
+    AppendNumber(v, hx0, 0.72F, dw, dh, packet.buildCredits, Vec3{0.96F, 0.82F, 0.32F});
+
+    // End-of-run banner: opaque center strip (green = won, red = lost).
+    if (packet.sessionPhase == 1) {
+        AppendRect(v, -1.0F, -0.08F, 1.0F, 0.08F, Vec3{0.15F, 0.58F, 0.30F});
+    } else if (packet.sessionPhase == 2) {
+        AppendRect(v, -1.0F, -0.08F, 1.0F, 0.08F, Vec3{0.58F, 0.15F, 0.15F});
+    }
+}
+
 GLuint CompileShader(const GlApi& gl, GLenum type, const char* source) {
     const GLuint shader = gl.CreateShader(type);
     gl.ShaderSource(shader, 1, &source, nullptr);
@@ -621,8 +690,9 @@ void OpenGLRenderBackend::RenderFrame(const SceneRenderPacket& packet) {
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
 
     std::vector<Vertex> overlay;
-    overlay.reserve(30);
+    overlay.reserve(256);
     AppendReticle(overlay, std::clamp(packet.weaponFlash, 0.0F, 1.0F));
+    AppendHud(overlay, packet);
     const Mat4 identity = Identity();
     glDisable(GL_DEPTH_TEST);
     impl_->gl.UniformMatrix4fv(impl_->mvpLocation, 1, GL_FALSE, identity.m);

@@ -27,6 +27,22 @@ SceneRenderPacket BuildRenderPacket(const PlaytestState& state) {
     packet.captureMode = state.worldRules.captureMode;
     packet.weaponFlash = std::clamp(state.weapon.muzzleFlashSeconds / 0.08F, 0.0F, 1.0F);
 
+    packet.playerHealth = state.player.health;
+    packet.playerMaxHealth = state.player.maxHealth;
+    packet.wave = state.session.wave;
+    packet.totalWaves = state.session.totalWaves;
+    packet.buildCredits = state.worldRules.buildCredits;
+    packet.score = state.session.enemiesKilled;
+    packet.buildWindow = state.session.buildWindowSeconds > 0.0F;
+    packet.sessionPhase = state.session.phase == SessionPhase::Won
+                              ? 1
+                              : (state.session.phase == SessionPhase::Lost ? 2 : 0);
+    int aliveEnemies = 0;
+    for (const TargetState& target : state.targets) {
+        if (target.alive) ++aliveEnemies;
+    }
+    packet.enemiesAlive = aliveEnemies;
+
     for (const TargetState& target : state.targets) {
         if (!target.alive && target.hitFlashSeconds <= 0.0F) continue;
         packet.items.push_back(EnemyRules::BuildRenderItem(target, state.combat.roundTimeSeconds));

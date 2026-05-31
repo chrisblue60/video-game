@@ -52,6 +52,17 @@ struct SceneRenderPacket {
     float weaponFlash = 0.0F;
     bool captureMode = false;
     bool debugDraw = false;
+
+    // HUD overlay state (drawn as a 2D pass over the scene).
+    float playerHealth = 100.0F;
+    float playerMaxHealth = 100.0F;
+    int wave = 0;
+    int totalWaves = 0;
+    int enemiesAlive = 0;
+    int buildCredits = 0;
+    int score = 0;
+    int sessionPhase = 0;  // 0 = playing, 1 = won, 2 = lost.
+    bool buildWindow = false;
 };
 
 class DebugDraw {

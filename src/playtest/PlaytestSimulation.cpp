@@ -27,18 +27,13 @@ constexpr float kMuzzleFlashSeconds = 0.08F;
 constexpr float kObjectHitFlashSeconds = 0.18F;
 constexpr float kPlayerCollisionRadius = 0.45F;
 constexpr float kWorldBounds = 24.0F;
+constexpr int kBaseWaveEnemies = 4;          // Wave N spawns kBaseWaveEnemies + N enemies (wave 1 = 5).
+constexpr float kBuildWindowSeconds = 7.0F;  // Breather between waves to claim/build/upgrade.
+constexpr float kOwnedRegenPerSec = 7.0F;    // Health regen per second while you hold the parcel.
 
 constexpr double PI = 3.14159265358979323846;
 
 float DegToRad(float deg) { return deg * static_cast<float>(PI / 180.0); }
-
-void EnsureTargetsSeeded(PlaytestState& state) {
-    if (state.targets.empty()) SliceContent::SeedTargets(state);
-}
-
-void EnsureWorldSeeded(PlaytestState& state) {
-    SliceContent::SeedWorld(state);
-}
 
 int CountAliveTargets(const PlaytestState& state) {
     int alive = 0;
@@ -46,18 +41,75 @@ int CountAliveTargets(const PlaytestState& state) {
     return alive;
 }
 
-void ResetRound(PlaytestState& state) {
-    SliceContent::SeedTargets(state);
+GameEntityId EnemyId(int wave, int index) {
+    return GameEntityId{static_cast<unsigned int>(1000 + wave * 100 + index)};
+}
+
+void EnemySpawnPos(int index, int wave, float& x, float& z) {
+    // The first five points form the original arc (enemy 0 dead ahead); extra
+    // enemies on higher waves fan out behind them. Each wave nudges spawns back.
+    static constexpr float baseX[] = {0.0F, 2.8F, -2.8F, 5.2F, -5.2F};
+    static constexpr float baseZ[] = {8.0F, 11.5F, 13.0F, 18.0F, 18.0F};
+    const float wavePush = static_cast<float>(wave - 1) * 0.6F;
+    if (index < 5) {
+        x = baseX[index];
+        z = baseZ[index] + wavePush;
+    } else {
+        x = static_cast<float>((index % 7) - 3) * 3.3F;
+        z = 9.0F + static_cast<float>((index * 5) % 13) + wavePush;
+    }
+}
+
+void SpawnWave(PlaytestState& state, int wave) {
+    state.targets.clear();
+    const int count = kBaseWaveEnemies + wave;  // Escalating: wave 1 -> 5 enemies.
+    for (int i = 0; i < count; ++i) {
+        float x = 0.0F;
+        float z = 8.0F;
+        EnemySpawnPos(i, wave, x, z);
+        TargetState enemy = EnemyRules::Spawn(x, 1.0F, z, 1, EnemyId(wave, i));
+        EnemyRules::ConfigureForWave(enemy, wave);
+        state.targets.push_back(enemy);
+    }
+    state.session.wave = wave;
+    state.worldRules.threatLevel = wave;
+    state.worldRules.enemiesCleared = false;
+    state.session.buildWindowSeconds = 0.0F;
+}
+
+void EnsureSessionStarted(PlaytestState& state) {
+    if (state.session.wave != 0) return;
+    if (state.targets.empty()) {
+        SpawnWave(state, 1);
+    } else {
+        state.session.wave = 1;  // Pre-populated targets (tests/sandbox) count as wave 1.
+    }
+}
+
+void EnsureWorldSeeded(PlaytestState& state) {
+    SliceContent::SeedWorld(state);
+}
+
+void RestartSession(PlaytestState& state) {
+    state.player.health = state.player.maxHealth;
     state.weapon.ammoInMag = kMagSize;
     state.weapon.reserveAmmo = 90;
     state.weapon.fireCooldownSeconds = 0.0F;
     state.weapon.muzzleFlashSeconds = 0.0F;
-    state.combat.targetsHit = 0;
     state.weapon.shotsFired = 0;
     state.weapon.shotsHit = 0;
-    state.combat.roundTimeSeconds = 0.0F;
+    state.combat = CombatState{};
+    state.session = SessionState{};
+    state.worldRules.buildCredits = 4;
+    state.worldRules.parcelOwnership = OwnershipState::Neutral;
+    state.worldRules.parcelUpgradeLevel = 0;
+    state.worldRules.placedStructures = 0;
     state.worldRules.enemiesCleared = false;
-    state.worldRules.threatLevel = std::max(1, state.worldRules.threatLevel);
+    state.worldObjects.erase(
+        std::remove_if(state.worldObjects.begin(), state.worldObjects.end(),
+                       [](const WorldObject& object) { return object.kind == EntityKind::PlayerStructure; }),
+        state.worldObjects.end());
+    SpawnWave(state, 1);
 }
 
 const char* WeaponName(WeaponPower power) {
@@ -190,6 +242,7 @@ void ResolveHitscan(PlaytestState& state) {
         state.weapon.shotsHit += 1;
         if (!target.alive) {
             state.combat.targetsHit += 1;
+            state.session.enemiesKilled += 1;
             state.worldRules.buildCredits += target.rewardCredits;
             state.worldRules.lifetimeCreditsEarned += target.rewardCredits;
             state.worldRules.lastInteraction = "Threat cleared: build credits earned.";
@@ -267,33 +320,76 @@ void UpdateWeapon(PlaytestState& state, const PlaytestInput& input, float dt) {
     }
 }
 
-void UpdateRoundProgress(PlaytestState& state, float dt) {
-    state.combat.roundTimeSeconds += dt;
-    if (CountAliveTargets(state) == 0) {
-        if (!state.worldRules.enemiesCleared) {
-            state.combat.roundsCompleted += 1;
+void UpdateEnemies(PlaytestState& state, float dt) {
+    float damage = 0.0F;
+    for (TargetState& enemy : state.targets) {
+        damage += EnemyRules::StepEnemy(enemy, state.player.x, state.player.y, state.player.z, dt);
+    }
+    if (damage > 0.0F) {
+        state.player.health = std::max(0.0F, state.player.health - damage);
+        if (state.player.health <= 0.0F) {
+            state.session.phase = SessionPhase::Lost;
+            state.worldRules.lastInteraction = "You fell - the block was overrun. Press T to restart.";
+        } else {
+            state.worldRules.lastInteraction = "Under attack: hold the block.";
         }
-        state.worldRules.enemiesCleared = true;
-        if (state.combat.bestRoundSeconds <= 0.0F || state.combat.roundTimeSeconds < state.combat.bestRoundSeconds) {
-            state.combat.bestRoundSeconds = state.combat.roundTimeSeconds;
+    }
+    // Holding the parcel makes the block a safe haven that heals you; upgrades heal faster.
+    if (state.worldRules.parcelOwnership == OwnershipState::PlayerOwned && state.player.health > 0.0F &&
+        state.player.health < state.player.maxHealth) {
+        const float upgradeBonus = 1.0F + 0.5F * static_cast<float>(std::max(0, state.worldRules.parcelUpgradeLevel - 1));
+        state.player.health = std::min(state.player.maxHealth, state.player.health + kOwnedRegenPerSec * upgradeBonus * dt);
+    }
+}
+
+void UpdateWaves(PlaytestState& state, float dt) {
+    if (CountAliveTargets(state) > 0) return;  // Current wave still in progress.
+
+    if (state.session.wave >= state.session.totalWaves) {
+        if (state.session.phase == SessionPhase::Playing) {
+            state.session.phase = SessionPhase::Won;
+            state.worldRules.lastInteraction = "Block held - all waves survived. Press T to play again.";
         }
+        return;
+    }
+
+    if (state.session.buildWindowSeconds <= 0.0F) {
+        state.session.buildWindowSeconds = kBuildWindowSeconds;
+        state.worldRules.lastInteraction = "Wave cleared - build or upgrade; next wave incoming.";
+        return;
+    }
+    state.session.buildWindowSeconds -= dt;
+    if (state.session.buildWindowSeconds <= 0.0F) {
+        SpawnWave(state, state.session.wave + 1);
     }
 }
 
 }  // namespace
 
 void PlaytestSimulation::Step(PlaytestState& state, const PlaytestInput& input, float dt) {
-    EnsureTargetsSeeded(state);
+    EnsureSessionStarted(state);
     EnsureWorldSeeded(state);
+
+    if (input.resetRound) RestartSession(state);
+
+    // Game over (won or lost): freeze the world until the player restarts with T.
+    if (state.session.phase != SessionPhase::Playing) {
+        state.inputLatch.interact = input.interact;
+        state.inputLatch.throwHeld = input.throwHeld;
+        return;
+    }
+
     const bool interactPressed = input.interact && !state.inputLatch.interact;
     const bool throwPressed = input.throwHeld && !state.inputLatch.throwHeld;
-    if (input.resetRound) ResetRound(state);
     if (input.captureMode) {
         state.worldRules.captureMode = true;
         state.clock.SetTimeOfDayHours(17.0);
         state.camera.recoilPitchDeg = 0.0F;
         state.worldRules.lastInteraction = "Capture mode: golden hour slice state locked.";
     }
+
+    state.combat.roundTimeSeconds += dt;
+    state.session.elapsedSeconds += dt;
 
     for (TargetState& target : state.targets) {
         target.hitFlashSeconds = std::max(0.0F, target.hitFlashSeconds - dt);
@@ -354,7 +450,8 @@ void PlaytestSimulation::Step(PlaytestState& state, const PlaytestInput& input, 
 
     const bool propInteractionConsumed = PropInteractionRules::Step(state, input, interactPressed, throwPressed, dt);
     UpdateWeapon(state, input, dt);
-    UpdateRoundProgress(state, dt);
+    UpdateEnemies(state, dt);
+    UpdateWaves(state, dt);
     UpdateWorldRules(state, input, interactPressed && !propInteractionConsumed);
     state.clock.Advance(dt, kWorldHoursPerSecond);
     state.inputLatch.interact = input.interact;

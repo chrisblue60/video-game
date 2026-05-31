@@ -1,6 +1,7 @@
 #include "playtest/EnemyRules.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "content/AssetManifest.hpp"
 
@@ -53,6 +54,40 @@ TargetState EnemyRules::Spawn(float x, float y, float z, int rewardCredits, Game
 float EnemyRules::CollisionRadius(const TargetState& target) {
     if (target.collisionRadius > 0.0F) return target.collisionRadius;
     return EnemyBounds().collisionRadius;
+}
+
+void EnemyRules::ConfigureForWave(TargetState& enemy, int wave) {
+    const float w = static_cast<float>(std::max(1, wave));
+    enemy.health = 100.0F + (w - 1.0F) * 20.0F;
+    enemy.alive = enemy.health > 0.0F;
+    enemy.moveSpeed = 1.8F + (w - 1.0F) * 0.45F;
+    enemy.attackRange = 1.7F;
+    enemy.attackDamage = 8.0F + (w - 1.0F) * 2.0F;
+    enemy.attackIntervalSeconds = 1.1F;
+    enemy.attackTimer = enemy.attackIntervalSeconds;  // grace period before the first hit
+    enemy.rewardCredits = 1 + (wave >= 3 ? 1 : 0);
+}
+
+float EnemyRules::StepEnemy(TargetState& enemy, float targetX, float targetY, float targetZ, float dt) {
+    (void)targetY;
+    if (!enemy.alive) return 0.0F;
+    enemy.attackTimer = std::max(0.0F, enemy.attackTimer - dt);
+    const float dx = targetX - enemy.x;
+    const float dz = targetZ - enemy.z;
+    const float dist = std::sqrt(dx * dx + dz * dz);
+    if (dist > enemy.attackRange) {
+        if (enemy.moveSpeed > 0.0F && dist > 0.0001F) {
+            const float stepDist = enemy.moveSpeed * dt;
+            enemy.x += (dx / dist) * stepDist;
+            enemy.z += (dz / dist) * stepDist;
+        }
+        return 0.0F;
+    }
+    if (enemy.attackDamage > 0.0F && enemy.attackTimer <= 0.0F) {
+        enemy.attackTimer = enemy.attackIntervalSeconds;
+        return enemy.attackDamage;
+    }
+    return 0.0F;
 }
 
 SceneRenderItem EnemyRules::BuildRenderItem(const TargetState& target, float animationTimeSeconds) {

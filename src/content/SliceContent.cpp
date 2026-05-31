@@ -3,7 +3,6 @@
 #include <algorithm>
 
 #include "content/AssetManifest.hpp"
-#include "playtest/EnemyRules.hpp"
 #include "simulation/LegacyMaterialBridge.hpp"
 
 namespace {
@@ -116,15 +115,6 @@ void AddDiningRoomTable(PlaytestState& state) {
     state.worldObjects.push_back(energy);
 }
 }  // namespace
-
-void SliceContent::SeedTargets(PlaytestState& state) {
-    state.targets.clear();
-    state.targets.push_back(EnemyRules::Spawn(0.0F, 1.0F, 8.0F, 1, Id(100)));
-    state.targets.push_back(EnemyRules::Spawn(2.8F, 1.0F, 11.5F, 1, Id(101)));
-    state.targets.push_back(EnemyRules::Spawn(-2.8F, 1.0F, 13.0F, 1, Id(102)));
-    state.targets.push_back(EnemyRules::Spawn(5.2F, 1.0F, 18.0F, 2, Id(103)));
-    state.targets.push_back(EnemyRules::Spawn(-5.2F, 1.0F, 18.0F, 2, Id(104)));
-}
 
 void SliceContent::SeedWorld(PlaytestState& state) {
     if (!state.worldObjects.empty()) return;

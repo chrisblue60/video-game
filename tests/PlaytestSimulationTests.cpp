@@ -70,6 +70,14 @@ int main() {
     { if(!(VisualRules::PerspectiveScale(4.0F) > VisualRules::PerspectiveScale(20.0F))) return Fail("perspective scale depth rule"); }
     { PlaytestState s{}; PlaytestInput i{}; i.moveForward=true; for(int k=0;k<120;++k) PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.player.z>7.2F) return Fail("collision with target"); }
 
+    // Phase 1 core loop: stakes, escalation, win/lose, ownership reward, restart.
+    { PlaytestState s{}; TargetState e{}; e.x=0.0F; e.y=1.0F; e.z=1.0F; e.alive=true; EnemyRules::ConfigureForWave(e,1); s.targets={e}; PlaytestInput i{}; for(int k=0;k<150;++k) PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.player.health>=s.player.maxHealth) return Fail("adjacent enemy damages player"); if(s.session.phase!=SessionPhase::Playing) return Fail("player survives a couple of hits"); }
+    { PlaytestState s{}; s.player.health=8.0F; TargetState e{}; e.x=0.0F; e.y=1.0F; e.z=1.0F; e.alive=true; EnemyRules::ConfigureForWave(e,1); e.attackTimer=0.0F; s.targets={e}; PlaytestInput i{}; PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.player.health>0.0F) return Fail("lethal hit drops health to zero"); if(s.session.phase!=SessionPhase::Lost) return Fail("player death loses the session"); }
+    { PlaytestState s{}; PlaytestInput i{}; PlaytestSimulation::Step(s,i,1.0F/60.0F); s.session.wave=s.session.totalWaves; for(auto& t:s.targets) t.alive=false; PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.session.phase!=SessionPhase::Won) return Fail("clearing the final wave wins"); }
+    { PlaytestState s{}; PlaytestInput i{}; PlaytestSimulation::Step(s,i,1.0F/60.0F); const size_t wave1=s.targets.size(); for(auto& t:s.targets) t.alive=false; for(int k=0;k<8*60;++k) PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.session.wave!=2) return Fail("wave advances after the build window"); if(s.targets.size()<=wave1) return Fail("next wave escalates enemy count"); }
+    { PlaytestState s{}; PlaytestInput i{}; PlaytestSimulation::Step(s,i,1.0F/60.0F); for(auto& t:s.targets) t.alive=false; s.player.health=50.0F; s.worldRules.parcelOwnership=OwnershipState::PlayerOwned; s.worldRules.parcelUpgradeLevel=1; for(int k=0;k<60;++k) PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.player.health<=50.0F) return Fail("holding the parcel regenerates health"); }
+    { PlaytestState s{}; s.player.health=20.0F; s.session.phase=SessionPhase::Lost; s.session.wave=4; PlaytestInput i{}; i.resetRound=true; PlaytestSimulation::Step(s,i,1.0F/60.0F); if(s.session.phase!=SessionPhase::Playing) return Fail("restart resumes play"); if(s.session.wave!=1) return Fail("restart returns to wave 1"); if(s.player.health!=s.player.maxHealth) return Fail("restart restores health"); if(s.targets.size()!=5) return Fail("restart spawns a fresh wave 1"); }
+
     std::cout << "[PASS] PlaytestSimulation tests\n";
     return 0;
 }

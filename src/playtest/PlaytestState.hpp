@@ -24,6 +24,8 @@ struct PlayerState {
     float vx = 0.0F;
     float vy = 0.0F;
     float vz = 0.0F;
+    float health = 100.0F;
+    float maxHealth = 100.0F;
 };
 
 enum class WeaponPower {
@@ -57,13 +59,18 @@ struct TargetState {
     float halfWidth = 0.32F;
     float height = 1.74F;
     float depth = 0.42F;
+    // Threat behavior. Defaults are inert (no movement, no attack) so a bare
+    // TargetState is a harmless target; live enemies are configured per wave.
+    float moveSpeed = 0.0F;
+    float attackRange = 1.6F;
+    float attackDamage = 0.0F;
+    float attackIntervalSeconds = 1.1F;
+    float attackTimer = 0.0F;
 };
 
 struct CombatState {
     int targetsHit = 0;
-    int roundsCompleted = 0;
-    float roundTimeSeconds = 0.0F;
-    float bestRoundSeconds = 0.0F;
+    float roundTimeSeconds = 0.0F;  // Free-running visual clock (enemy walk/animation phase).
 };
 
 enum class InteractionType {
@@ -132,11 +139,29 @@ struct WorldRulesState {
     const char* lastInteraction = "";
 };
 
+enum class SessionPhase {
+    Playing,
+    Won,
+    Lost,
+};
+
+// Session arc for the "hold the block" loop: survive escalating waves; win by
+// clearing the last wave, lose if the player falls.
+struct SessionState {
+    SessionPhase phase = SessionPhase::Playing;
+    int wave = 0;             // 0 = not yet started; otherwise current wave number.
+    int totalWaves = 5;
+    int enemiesKilled = 0;
+    float elapsedSeconds = 0.0F;     // Survival time (score).
+    float buildWindowSeconds = 0.0F; // Countdown between waves to build/upgrade.
+};
+
 struct PlaytestState {
     PlayerState player{};
     CameraState camera{};
     WeaponState weapon{};
     CombatState combat{};
+    SessionState session{};
     std::vector<TargetState> targets{};
     std::vector<WorldObject> worldObjects{};
     WorldRulesState worldRules{};

@@ -33,6 +33,9 @@ int main() {
     if (world.GetGravity(e1).has_value()) return Fail("DestroyEntity should remove gravity");
     if (world.GetCollider(e1).has_value()) return Fail("DestroyEntity should remove collider");
 
+    Entity persistent = world.CreatePersistentEntity("district_beacon", "Beacon A", Transform{});
+    if (!world.GetPersistentObjectId(persistent).has_value()) return Fail("CreatePersistentEntity should bind permanence");
+
     std::cout << "[PASS] World tests\n";
     return 0;
 }

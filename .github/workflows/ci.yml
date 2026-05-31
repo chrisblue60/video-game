@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref to save CI minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build-test:
+    name: Windows (VS2022) · vcpkg · build + ctest
+    runs-on: windows-latest
+    env:
+      # Use the GitHub Actions cache as a vcpkg binary cache so SDL2 et al.
+      # are not rebuilt from source on every run.
+      VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+    steps:
+      - name: Checkout (with LFS art assets)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Export GitHub Actions cache endpoints for vcpkg
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      # GitHub's windows-latest image ships vcpkg at C:\vcpkg, which is exactly
+      # the path baked into the windows-vs2022 preset's toolchain file — so the
+      # same three commands from the README run unchanged here.
+      - name: Configure
+        run: cmake --preset windows-vs2022
+
+      - name: Build (Debug)
+        run: cmake --build --preset windows-vs2022-debug
+
+      - name: Test
+        run: ctest --preset windows-vs2022-debug

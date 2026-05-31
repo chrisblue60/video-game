@@ -5,7 +5,7 @@
 #include "content/AssetCatalog.hpp"
 
 namespace {
-constexpr const char* kAnimatedEnemyPath = "assets/characters/animated_character.glb";
+constexpr const char* kAnimatedEnemyPath = "assets/characters/enemy_basic.glb";
 
 constexpr AnimationClipRef kEnemyAnimations[] = {
     {"idle", kAnimatedEnemyPath},

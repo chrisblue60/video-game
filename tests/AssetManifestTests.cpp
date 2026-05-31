@@ -14,11 +14,11 @@ int main() {
     if (AssetManifest::Count() < 5) return Fail("manifest has slice assets");
     const RenderAssetManifestEntry* enemy = AssetManifest::Find("enemy_basic");
     if (enemy == nullptr) return Fail("enemy asset id");
-    if (std::strcmp(enemy->mesh.sourcePath, "assets/characters/animated_character.glb") != 0)
-        return Fail("enemy uses animated character mesh");
+    if (std::strcmp(enemy->mesh.sourcePath, "assets/characters/enemy_basic.glb") != 0)
+        return Fail("enemy uses enemy_basic mesh");
     if (enemy->animationCount < 3) return Fail("enemy animation clips registered");
     for (std::size_t clip = 0; clip < enemy->animationCount; ++clip) {
-        if (std::strcmp(enemy->animations[clip].sourcePath, "assets/characters/animated_character.glb") != 0) {
+        if (std::strcmp(enemy->animations[clip].sourcePath, "assets/characters/enemy_basic.glb") != 0) {
             return Fail("enemy animation clip source");
         }
     }

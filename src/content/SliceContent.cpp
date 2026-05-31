@@ -114,6 +114,52 @@ void AddDiningRoomTable(PlaytestState& state) {
     energy.properties.collision.blocksPlayer = false;
     state.worldObjects.push_back(energy);
 }
+
+// Frames the open arena with a loop-built city block: perimeter buildings plus a
+// little chest-high cover. Solids block movement but not sightlines, so the wider
+// space stays open to fight across. Buildings use the city_block_proxy asset, so
+// they upgrade to real art automatically once that .glb lands.
+void AddCityBlock(PlaytestState& state) {
+    unsigned int nextId = 300;
+    const RenderableAssetRef concrete{"city_block_proxy", "concrete_material", "assets/city/city_block_proxy.glb"};
+
+    auto addSolid = [&](const char* name, EntityKind kind, float x, float z, float radius, float height) {
+        WorldObject obj{name, x, 0.0F, z, 0.0F, radius, InteractionType::None};
+        obj.entityId = Id(nextId++);
+        obj.kind = kind;
+        obj.renderable = concrete;
+        obj.collisionRadius = radius;
+        obj.properties.material = MaterialType::DefaultSolid;
+        obj.properties.collision.blocksPlayer = true;
+        obj.properties.collision.blocksProjectiles = false;
+        obj.properties.collision.radius = radius;
+        obj.properties.collision.height = height;
+        SyncTransform(obj);
+        state.worldObjects.push_back(obj);
+    };
+
+    // Back row of buildings (far +Z) forms a skyline wall.
+    for (int i = -3; i <= 3; ++i) {
+        const float h = 7.0F + static_cast<float>((i * i) % 3) * 1.6F;
+        addSolid("City Building", EntityKind::StaticProp, static_cast<float>(i) * 9.0F, 48.0F, 3.4F, h);
+    }
+    // Left and right rows running along Z.
+    for (int j = 0; j < 5; ++j) {
+        const float z = 2.0F + static_cast<float>(j) * 11.0F;
+        addSolid("City Building", EntityKind::StaticProp, -34.0F, z, 3.2F, 6.0F + static_cast<float>(j % 3) * 1.6F);
+        addSolid("City Building", EntityKind::StaticProp, 34.0F, z, 3.2F, 6.0F + static_cast<float>((j + 1) % 3) * 1.6F);
+    }
+    // Two buildings behind the spawn, leaving a central street gap.
+    addSolid("City Building", EntityKind::StaticProp, -13.0F, -16.0F, 3.0F, 6.5F);
+    addSolid("City Building", EntityKind::StaticProp, 13.0F, -16.0F, 3.0F, 6.5F);
+
+    // Chest-high cover scattered off the central firing lane (|x| >= 7).
+    for (int k = 0; k < 4; ++k) {
+        const float side = (k % 2 == 0) ? -1.0F : 1.0F;
+        addSolid("Street Cover", EntityKind::Cover, side * (7.0F + static_cast<float>(k) * 1.6F),
+                 15.0F + static_cast<float>(k) * 7.0F, 0.9F, 1.2F);
+    }
+}
 }  // namespace
 
 void SliceContent::SeedWorld(PlaytestState& state) {
@@ -150,6 +196,7 @@ void SliceContent::SeedWorld(PlaytestState& state) {
     SyncTransform(parcel);
     state.worldObjects.push_back(parcel);
 
+    AddCityBlock(state);
     AddDiningRoomTable(state);
 }
 

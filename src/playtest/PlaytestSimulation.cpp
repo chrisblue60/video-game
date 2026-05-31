@@ -26,7 +26,7 @@ constexpr float kRecoilRecoverDegPerSec = 7.0F;
 constexpr float kMuzzleFlashSeconds = 0.08F;
 constexpr float kObjectHitFlashSeconds = 0.18F;
 constexpr float kPlayerCollisionRadius = 0.45F;
-constexpr float kWorldBounds = 24.0F;
+constexpr float kWorldBounds = 55.0F;  // Open arena; the city block frames it (see SliceContent::AddCityBlock).
 constexpr int kBaseWaveEnemies = 4;          // Wave N spawns kBaseWaveEnemies + N enemies (wave 1 = 5).
 constexpr float kBuildWindowSeconds = 7.0F;  // Breather between waves to claim/build/upgrade.
 constexpr float kOwnedRegenPerSec = 7.0F;    // Health regen per second while you hold the parcel.
@@ -55,8 +55,9 @@ void EnemySpawnPos(int index, int wave, float& x, float& z) {
         x = baseX[index];
         z = baseZ[index] + wavePush;
     } else {
-        x = static_cast<float>((index % 7) - 3) * 3.3F;
-        z = 9.0F + static_cast<float>((index * 5) % 13) + wavePush;
+        // Later enemies spread across the wider arena for more open engagements.
+        x = static_cast<float>((index % 9) - 4) * 4.8F;  // about +/-19 m
+        z = 12.0F + static_cast<float>((index * 7) % 28) + wavePush;
     }
 }
 

@@ -553,6 +553,15 @@ int PlaytestApp::Run() {
 
     SDL_SetRelativeMouseMode(SDL_TRUE);
 
+    std::cout << "[Playtest] renderer=" << (glRenderer ? "opengl" : "sdl-fallback") << "\n";
+
+    // Optional frame cap for automated/headless smoke runs; 0 = run until quit.
+    int maxFrames = 0;
+    if (const char* cap = SDL_getenv("PLAYTEST_MAX_FRAMES")) {
+        maxFrames = SDL_atoi(cap);
+    }
+    int frame = 0;
+
     PlaytestState state{};
     state.clock.SetTimeOfDayHours(8.0);
 
@@ -595,9 +604,15 @@ int PlaytestApp::Run() {
 #else
         SDL_Delay(16);
 #endif
+
+        ++frame;
+        if (maxFrames > 0 && frame >= maxFrames) {
+            running = false;
+        }
     }
 
     if (glRenderer) {
+        std::cout << "[Playtest] opengl frames rendered=" << glRenderer->FramesRendered() << "\n";
         glRenderer->Shutdown();
     }
     if (renderer) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meta Glasses Companion</string>
+    <string name="status_scanning">Scanning for glasses…</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_error">Connection error — restart app</string>
+    <string name="perm_rationale">Camera, microphone, and Bluetooth permissions are required to connect to the glasses.</string>
+</resources>

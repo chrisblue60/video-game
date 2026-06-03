@@ -1,0 +1,15 @@
+# Copy this file to local.properties and fill in real values.
+# local.properties is git-ignored and must NEVER be committed.
+
+sdk.dir=/path/to/android/sdk
+
+# Meta developer portal → your app credentials
+meta.app_id=YOUR_META_APP_ID
+meta.app_secret=YOUR_META_APP_SECRET
+
+# Meta Maven credentials (if the wearable SDK repo requires auth)
+meta.maven.user=YOUR_META_MAVEN_USER
+meta.maven.token=YOUR_META_MAVEN_TOKEN
+
+# Anthropic API key — used by CloudVisionProvider
+anthropic.api_key=YOUR_ANTHROPIC_API_KEY
